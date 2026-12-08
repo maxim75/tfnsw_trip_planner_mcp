@@ -3,7 +3,7 @@
 import pytest
 
 from tfnsw_trip_planner_mcp import server
-from tfnsw_trip_planner_mcp.server import _capped
+from tfnsw_trip_planner_mcp.shaping.common import capped
 
 
 @pytest.mark.parametrize("bad", [0, -1, -100])
@@ -11,7 +11,7 @@ def test_capped_never_returns_more_than_asked_for_odd_limits(bad):
     # `items[:-1]` would return all-but-one, silently un-capping the result and
     # reintroducing the oversized payload that breaks the SSE transport. A model
     # passing -1 to mean "no limit" is a realistic way to trigger that.
-    result = _capped(list(range(281)), bad, "alerts")
+    result = capped(list(range(281)), bad, "alerts")
 
     assert result["count"] == 281
     assert result["returned"] == 1
@@ -19,13 +19,13 @@ def test_capped_never_returns_more_than_asked_for_odd_limits(bad):
 
 
 def test_capped_passes_through_when_under_the_limit():
-    result = _capped([1, 2], 50, "alerts")
+    result = capped([1, 2], 50, "alerts")
 
     assert result == {"count": 2, "returned": 2, "alerts": [1, 2]}
 
 
 def test_capped_without_a_limit_reports_everything():
-    result = _capped(list(range(7)), None, "journeys")
+    result = capped(list(range(7)), None, "journeys")
 
     assert result["count"] == 7
     assert result["returned"] == 7
