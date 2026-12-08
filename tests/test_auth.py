@@ -7,7 +7,7 @@ from unittest import mock
 import pytest
 from tfnsw_trip_planner import TripPlannerClient
 
-from tfnsw_trip_planner_mcp import auth
+from tfnsw_trip_planner_mcp import auth, http_pool
 from tfnsw_trip_planner_mcp.auth import (
     API_KEY_HEADER,
     MissingAPIKeyError,
@@ -156,7 +156,7 @@ def test_the_shared_pool_opens_one_socket_for_many_sessions():
 
     try:
         for index in range(4):
-            session = auth._pooled_session()
+            session = http_pool.pooled_session()
             session.headers["Authorization"] = f"apikey key-{index}"
             session.get(url)
             # Mirrors client_for: the per-call session is closed each time.
