@@ -1,0 +1,557 @@
+{
+  "name": "tfnsw-trip-planner",
+  "title": "Transport for NSW Trip Planner",
+  "instructions": "Live public transport data for Sydney and New South Wales, Australia, from the\nTransport for NSW Open Data APIs.\n\nOver HTTP, every request must carry a TfNSW API key in the X-API-Key\nheader. Over stdio, the key comes from the TFNSW_API_KEY environment variable\nof the server process.\n\nTo plan a journey, call plan_trip with plain place names — origin=\"100 Harris\nStreet Pyrmont\", destination=\"Bondi Junction\". It resolves them itself, so do\nNOT call find_stop or best_stop first; that costs two extra round trips and\nanswers nothing plan_trip cannot.\n\nUse find_stop or best_stop only when the caller wants to see the candidate\nmatches for an ambiguous name, or when you need a stop ID for get_departures,\nwhich does still take an ID.\n\nplan_trip defaults to detail=\"summary\". For \"when do I arrive\" or \"how long does\nit take\", pass detail=\"answer\" instead — it returns the times, duration and\nnumber of changes without any of the per-leg data.\n\nAll times are Australia/Sydney local time.\n",
+  "tools": [
+    {
+      "name": "find_stop",
+      "description": "Search for stops, stations, wharves, points of interest and addresses by name.\n\n    Use this to turn a place name into the stop ID that the trip planning and\n    departure tools require.\n\n    Args:\n        query: What to search for, e.g. \"Circular Quay\" or \"Town Hall Station\".\n        location_type: Restrict results — \"any\", \"stop\", \"platform\", \"poi\",\n            \"address\", \"street\" or \"locality\".\n        limit: Ask the TfNSW API to return at most this many matches. Unlike\n            max_results on the capped tools, this bounds the upstream query\n            rather than truncating a fetched list, so `count` is exact.\n    ",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "location_type": {
+            "default": "any",
+            "title": "Location Type",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "find_stopArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "find_stopDictOutput",
+        "type": "object"
+      }
+    },
+    {
+      "name": "find_stop_by_id",
+      "description": "Look up a single stop by its numeric TfNSW stop ID.\n\n    Returns `{\"location\": null}` if no stop carries that ID.\n\n    Args:\n        stop_id: The stop ID, e.g. \"10101331\".\n    ",
+      "inputSchema": {
+        "properties": {
+          "stop_id": {
+            "title": "Stop Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stop_id"
+        ],
+        "title": "find_stop_by_idArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "find_stop_by_idDictOutput",
+        "type": "object"
+      }
+    },
+    {
+      "name": "best_stop",
+      "description": "Return only the single best-matching location for a name.\n\n    A shortcut for find_stop when you just need one stop ID and do not want to\n    weigh alternatives. Returns `{\"location\": null}` if nothing matches.\n\n    Args:\n        query: The place name to resolve, e.g. \"Bondi Junction\".\n    ",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "best_stopArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "best_stopDictOutput",
+        "type": "object"
+      }
+    },
+    {
+      "name": "plan_trip",
+      "description": "Plan a public transport journey between two places.\n\n    Prefer passing plain place names as `origin` and `destination` — addresses,\n    stations, suburbs and landmarks all work, and the server resolves them\n    itself. You do NOT need to call find_stop or best_stop first; doing so costs\n    two extra round trips for no benefit. Use `origin_id`/`destination_id` only\n    when you already hold a stop ID from an earlier call.\n\n    Args:\n        origin: Place to depart from, e.g. \"100 Harris Street Pyrmont\" or\n            \"Circular Quay\". Resolved server-side.\n        destination: Place to arrive at, e.g. \"32 Geelong Rd Engadine\".\n        origin_id: Stop ID to depart from. Alternative to `origin`, not both.\n        destination_id: Stop ID to arrive at. Alternative to `destination`.\n        when: Optional ISO 8601 date/time, e.g. \"2026-08-30T09:15\". Without an\n            offset this is Sydney local time. Defaults to now.\n        arrive_by: Treat `when` as the desired arrival time instead of departure.\n        origin_type: Kind of the origin ID. Leave as \"any\", which resolves stops,\n            addresses and POIs alike; \"stop\" rejects address IDs with an error.\n        destination_type: Kind of the destination ID. Leave as \"any\".\n        realtime: Include live delay information.\n        wheelchair: Return only wheelchair-accessible journeys.\n        detail: How much to return per journey. \"answer\" gives only departure,\n            arrival, duration, changes and the mode summary — use it for \"when\n            do I get there\" and \"how long does it take\", which is most questions.\n            \"summary\" (default) adds the legs, each with its times, route,\n            platform and any alerts. \"stops\" adds intermediate stop names.\n            \"full\" adds the map polyline and is very large — pair it with\n            max_results=1 or 2 or the call may exceed the client's size limit.\n        max_results: Maximum journeys to return.\n    ",
+      "inputSchema": {
+        "properties": {
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Origin"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Destination"
+          },
+          "origin_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Origin Id"
+          },
+          "destination_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Destination Id"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "When"
+          },
+          "arrive_by": {
+            "default": false,
+            "title": "Arrive By",
+            "type": "boolean"
+          },
+          "origin_type": {
+            "default": "any",
+            "title": "Origin Type",
+            "type": "string"
+          },
+          "destination_type": {
+            "default": "any",
+            "title": "Destination Type",
+            "type": "string"
+          },
+          "realtime": {
+            "default": true,
+            "title": "Realtime",
+            "type": "boolean"
+          },
+          "wheelchair": {
+            "default": false,
+            "title": "Wheelchair",
+            "type": "boolean"
+          },
+          "detail": {
+            "default": "summary",
+            "enum": [
+              "answer",
+              "summary",
+              "stops",
+              "full"
+            ],
+            "title": "Detail",
+            "type": "string"
+          },
+          "max_results": {
+            "default": 5,
+            "minimum": 1,
+            "title": "Max Results",
+            "type": "integer"
+          }
+        },
+        "title": "plan_tripArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "plan_tripDictOutput",
+        "type": "object"
+      }
+    },
+    {
+      "name": "plan_trip_from_coordinate",
+      "description": "Plan a journey starting from a GPS coordinate rather than a stop.\n\n    Use this when the starting point is a user's current location or an\n    arbitrary address, and only the destination is a known stop.\n\n    Args:\n        latitude: Starting latitude in decimal degrees, e.g. -33.8613.\n        longitude: Starting longitude in decimal degrees, e.g. 151.2107.\n        destination_id: Stop ID to arrive at.\n        when: Optional ISO 8601 date/time; Sydney local time if no offset given.\n        arrive_by: Treat `when` as the desired arrival time.\n        realtime: Include live delay information.\n        wheelchair: Return only wheelchair-accessible journeys.\n        detail: How much to return per journey. \"answer\" gives only departure,\n            arrival, duration, changes and the mode summary — use it for \"when\n            do I get there\" and \"how long does it take\", which is most questions.\n            \"summary\" (default) adds the legs, each with its times, route,\n            platform and any alerts. \"stops\" adds intermediate stop names.\n            \"full\" adds the map polyline and is very large — pair it with\n            max_results=1 or 2 or the call may exceed the client's size limit.\n        max_results: Maximum journeys to return.\n    ",
+      "inputSchema": {
+        "properties": {
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "destination_id": {
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "When"
+          },
+          "arrive_by": {
+            "default": false,
+            "title": "Arrive By",
+            "type": "boolean"
+          },
+          "realtime": {
+            "default": true,
+            "title": "Realtime",
+            "type": "boolean"
+          },
+          "wheelchair": {
+            "default": false,
+            "title": "Wheelchair",
+            "type": "boolean"
+          },
+          "detail": {
+            "default": "summary",
+            "enum": [
+              "answer",
+              "summary",
+              "stops",
+              "full"
+            ],
+            "title": "Detail",
+            "type": "string"
+          },
+          "max_results": {
+            "default": 5,
+            "minimum": 1,
+            "title": "Max Results",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "destination_id"
+        ],
+        "title": "plan_trip_from_coordinateArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "plan_trip_from_coordinateDictOutput",
+        "type": "object"
+      }
+    },
+    {
+      "name": "plan_cycling_trip",
+      "description": "Plan a cycling route, optionally combined with public transport.\n\n    Args:\n        origin_id: Stop ID to start from.\n        destination_id: Stop ID to finish at.\n        profile: Route preference — \"EASIER\" (gentler gradients and quieter\n            roads), \"MODERATE\", or \"MORE_DIRECT\" (fastest, busier roads).\n        when: Optional ISO 8601 date/time; Sydney local time if no offset given.\n        bike_only: Cycle the whole way. Set false to allow mixed bike + transit.\n        max_time_minutes: Reject routes longer than this.\n        cycle_speed: Assumed cycling speed in km/h.\n        detail: How much to return per journey. \"answer\" gives only departure,\n            arrival, duration, changes and the mode summary — use it for \"when\n            do I get there\" and \"how long does it take\", which is most questions.\n            \"summary\" (default) adds the legs, each with its times, route,\n            platform and any alerts. \"stops\" adds intermediate stop names.\n            \"full\" adds the map polyline and is very large — pair it with\n            max_results=1 or 2 or the call may exceed the client's size limit.\n        max_results: Maximum journeys to return.\n    ",
+      "inputSchema": {
+        "properties": {
+          "origin_id": {
+            "title": "Origin Id",
+            "type": "string"
+          },
+          "destination_id": {
+            "title": "Destination Id",
+            "type": "string"
+          },
+          "profile": {
+            "default": "MODERATE",
+            "enum": [
+              "EASIER",
+              "MODERATE",
+              "MORE_DIRECT"
+            ],
+            "title": "Profile",
+            "type": "string"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "When"
+          },
+          "bike_only": {
+            "default": true,
+            "title": "Bike Only",
+            "type": "boolean"
+          },
+          "max_time_minutes": {
+            "default": 240,
+            "title": "Max Time Minutes",
+            "type": "integer"
+          },
+          "cycle_speed": {
+            "default": 16,
+            "title": "Cycle Speed",
+            "type": "integer"
+          },
+          "detail": {
+            "default": "summary",
+            "enum": [
+              "answer",
+              "summary",
+              "stops",
+              "full"
+            ],
+            "title": "Detail",
+            "type": "string"
+          },
+          "max_results": {
+            "default": 5,
+            "minimum": 1,
+            "title": "Max Results",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "origin_id",
+          "destination_id"
+        ],
+        "title": "plan_cycling_tripArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "plan_cycling_tripDictOutput",
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_departures",
+      "description": "List upcoming departures from a stop — the live departure board.\n\n    Args:\n        stop_id: Stop ID to read departures for. Resolve names with find_stop.\n        when: Optional ISO 8601 date/time to board from; Sydney local time if no\n            offset given. Defaults to now.\n        platform_id: Restrict to a single platform or stand.\n        realtime: Include live delay information alongside scheduled times.\n        concise: Return only departure_planned, departure_estimated (null when\n            there is no live data) and transportation name and number per\n            departure — enough for \"when is the next train\". Set false for every\n            field, including the stop, platform, route and onward locations.\n    ",
+      "inputSchema": {
+        "properties": {
+          "stop_id": {
+            "title": "Stop Id",
+            "type": "string"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "When"
+          },
+          "platform_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Platform Id"
+          },
+          "realtime": {
+            "default": true,
+            "title": "Realtime",
+            "type": "boolean"
+          },
+          "concise": {
+            "default": true,
+            "title": "Concise",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stop_id"
+        ],
+        "title": "get_departuresArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "get_departuresDictOutput",
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_alerts",
+      "description": "Retrieve service alerts: disruptions, trackwork and planned changes.\n\n    Pass a stop_id whenever you can. A network-wide fetch returns every alert in\n    NSW — hundreds of them — so results are capped: `count` is the true total\n    and `returned` is how many are included.\n\n    Args:\n        when: Optional ISO 8601 date/time to check alerts for; Sydney local time\n            if no offset given. Defaults to now.\n        stop_id: Restrict to alerts affecting one stop. Omit for network-wide.\n        current_only: Only alerts in effect now. Set false to also include\n            historic ones that are no longer in effect.\n        max_results: Maximum alerts to return.\n        concise: Return each alert's subtitle, url, last_modification, and the\n            affected_lines and affected_stops as lists of line numbers and stop\n            names. Set false for the full line and stop objects, including\n            operators, stop IDs and affected trip timetables — which can run to\n            tens of KB for a single alert.\n    ",
+      "inputSchema": {
+        "properties": {
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "When"
+          },
+          "stop_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Stop Id"
+          },
+          "current_only": {
+            "default": true,
+            "title": "Current Only",
+            "type": "boolean"
+          },
+          "max_results": {
+            "default": 20,
+            "minimum": 1,
+            "title": "Max Results",
+            "type": "integer"
+          },
+          "concise": {
+            "default": true,
+            "title": "Concise",
+            "type": "boolean"
+          }
+        },
+        "title": "get_alertsArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "get_alertsDictOutput",
+        "type": "object"
+      }
+    },
+    {
+      "name": "find_nearby",
+      "description": "Find stops and points of interest near a GPS coordinate.\n\n    Each result carries its distance in metres from the coordinate. A dense area\n    can return hundreds of locations within 500m, so results are capped:\n    `count` is the true total and `returned` is how many are included. Narrow\n    `radius_m` rather than raising `max_results` to get more relevant results.\n\n    Args:\n        latitude: Latitude in decimal degrees, e.g. -33.8613.\n        longitude: Longitude in decimal degrees, e.g. 151.2107.\n        radius_m: Search radius in metres.\n        type_1: TfNSW result category. \"GIS_POINT\" covers stops and POIs.\n        draw_class: Optional TfNSW sub-category filter.\n        max_results: Maximum locations to return.\n        concise: Return each location's name (omitted when it has none), kind\n            (e.g. \"StopPoint\", \"StopArea\", \"EntryExit\", \"Bench\"), distance in\n            metres, and id when it is a stop ID usable with get_departures. Set\n            false for every field, including coordinates and the raw TfNSW\n            properties.\n    ",
+      "inputSchema": {
+        "properties": {
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "radius_m": {
+            "default": 500,
+            "title": "Radius M",
+            "type": "integer"
+          },
+          "type_1": {
+            "default": "GIS_POINT",
+            "title": "Type 1",
+            "type": "string"
+          },
+          "draw_class": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Draw Class"
+          },
+          "max_results": {
+            "default": 50,
+            "minimum": 1,
+            "title": "Max Results",
+            "type": "integer"
+          },
+          "concise": {
+            "default": true,
+            "title": "Concise",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "find_nearbyArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "find_nearbyDictOutput",
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_vehicle_positions",
+      "description": "Fetch live GPS positions of vehicles currently running on a network.\n\n    Unlike the other tools, which return timing estimates, this returns where\n    each vehicle physically is. Note this feed is a separate product on the\n    TfNSW Open Data portal — your API key must be subscribed to it as well.\n\n    Feeds can carry thousands of vehicles, so results are capped: `count` is the\n    true feed size and `returned` is how many are included.\n\n    Args:\n        mode: Which feed to read. One of \"buses\", \"sydneytrains\", \"metro\",\n            \"nswtrains\", \"ferries/sydneyferries\", \"lightrail/cbdandsoutheast\",\n            \"lightrail/innerwest\", \"lightrail/newcastle\",\n            \"lightrail/parramatta\".\n        max_results: Maximum vehicles to return.\n    ",
+      "inputSchema": {
+        "properties": {
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "max_results": {
+            "default": 100,
+            "minimum": 1,
+            "title": "Max Results",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "get_vehicle_positionsArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "title": "get_vehicle_positionsDictOutput",
+        "type": "object"
+      }
+    }
+  ]
+}

@@ -11,23 +11,11 @@ import uvicorn
 from mcp.client import ClientSession
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
+from test_contract import EXPECTED_TOOLS
 from tfnsw_trip_planner.models import Coordinate, Location
 from tfnsw_trip_planner.models.enums import LocationType
 
 from tfnsw_trip_planner_mcp.app import create_app
-
-EXPECTED_TOOLS = {
-    "find_stop",
-    "find_stop_by_id",
-    "best_stop",
-    "plan_trip",
-    "plan_trip_from_coordinate",
-    "plan_cycling_trip",
-    "get_departures",
-    "get_alerts",
-    "find_nearby",
-    "get_vehicle_positions",
-}
 
 
 def make_location():
