@@ -216,6 +216,15 @@ def _stop_name(stop: Any) -> str:
     return getattr(stop, "disassembled_name", "") or getattr(stop, "name", "") or ""
 
 
+def _chainable_id(value: str) -> str | None:
+    """*value* if it is a plain stop ID that get_departures and get_alerts accept.
+
+    Addresses and coordinates resolve to composite IDs (`streetID:...`,
+    `coord:...`) that those tools reject. Composite IDs are the ones with colons.
+    """
+    return value if value and ":" not in value else None
+
+
 def _add_time(payload: dict[str, Any], label: str, planned: Any, estimated: Any) -> None:
     """Record one time as the value that will actually happen, plus any delay.
 
@@ -240,13 +249,12 @@ def _stop_payload(stop: Any) -> dict[str, Any] | None:
     name = _stop_name(stop)
     payload: dict[str, Any] = {"name": name}
 
-    stop_id = getattr(stop, "id", "")
     # Kept so a model can chain straight into get_departures or get_alerts
     # without spending another find_stop call to re-resolve this stop — but only
     # when it is a real stop ID. An address resolves to a 129-byte composite
     # `streetID:...` blob that those tools do not accept, so echoing it once per
-    # leg buys nothing. Composite IDs are the ones with colons in them.
-    if stop_id and ":" not in stop_id:
+    # leg buys nothing.
+    if stop_id := _chainable_id(getattr(stop, "id", "")):
         payload["id"] = stop_id
 
     properties = getattr(stop, "properties", None) or {}
@@ -367,13 +375,12 @@ def _journeys_result(
     see the result was trimmed and ask again, rather than concluding the data
     does not exist.
     """
-    capped = journeys if max_results is None else journeys[: max(1, max_results)]
-    return {
-        "count": len(journeys),
-        "returned": len(capped),
-        "detail": detail,
-        "journeys": [_journey_payload(journey, detail) for journey in capped],
-    }
+    result = _capped(
+        journeys, max_results, "journeys", functools.partial(_journey_payload, detail=detail)
+    )
+    # `detail` goes ahead of the list, where a model reads it before the journeys.
+    payload = result.pop("journeys")
+    return {**result, "detail": detail, "journeys": payload}
 
 
 def _redact(ctx: Context, message: str) -> str:
@@ -466,6 +473,23 @@ def _check_endpoint(name: str | None, ident: str | None, label: str) -> None:
         )
 
 
+def _resolve_place(client: Any, query: str) -> Any:
+    """Resolve a place name to its best-matching location, or refuse to guess."""
+    location = client.best_stop(query=query)
+    if location is None:
+        raise ToolError(
+            f"Could not find anywhere matching {query!r}. Try a fuller name, "
+            "e.g. include the suburb, or search with find_stop."
+        )
+    if getattr(location, "match_quality", 0) < _MIN_MATCH_QUALITY:
+        raise ToolError(
+            f"No confident match for {query!r} — the closest was "
+            f"{location.name!r}, which looks wrong. Check the spelling, add "
+            "the suburb, or call find_stop to see the candidates."
+        )
+    return location
+
+
 @mcp.tool()
 async def plan_trip(
     ctx: Context,
@@ -523,18 +547,7 @@ async def plan_trip(
         for label, query in (("origin", origin), ("destination", destination)):
             if not query:
                 continue
-            location = client.best_stop(query=query)
-            if location is None:
-                raise ToolError(
-                    f"Could not find anywhere matching {query!r}. Try a fuller name, "
-                    "e.g. include the suburb, or search with find_stop."
-                )
-            if getattr(location, "match_quality", 0) < _MIN_MATCH_QUALITY:
-                raise ToolError(
-                    f"No confident match for {query!r} — the closest was "
-                    f"{location.name!r}, which looks wrong. Check the spelling, add "
-                    "the suburb, or call find_stop to see the candidates."
-                )
+            location = _resolve_place(client, query)
             ends[label] = location.id
             # Report what the name became: silently planning from the wrong
             # place is the failure a caller is least likely to notice.
@@ -822,8 +835,7 @@ def _nearby_payload(location: Any) -> Any:
 
     # Kept so a model can chain straight into get_departures. Only a stop's
     # `description` is its ID: on an EntryExit it is the exit number.
-    location_id = getattr(location, "id", "")
-    if location_id and ":" not in location_id:
+    if location_id := _chainable_id(getattr(location, "id", "")):
         payload["id"] = location_id
     elif properties.get("GIS_DRAW_CLASS") in _NEARBY_STOP_CLASSES:
         description = properties.get("description", "")
