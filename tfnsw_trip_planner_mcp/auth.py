@@ -28,6 +28,7 @@ __all__ = [
     "MissingAPIKeyError",
     "api_key_from_headers",
     "client_for",
+    "resolve_api_key",
     "set_stdio_api_key",
 ]
 
@@ -106,27 +107,34 @@ def set_stdio_api_key(value: str | None) -> bool:
     return _stdio_api_key is not None
 
 
-@contextmanager
-def client_for(ctx) -> Iterator[TripPlannerClient]:
-    """Yield a ``TripPlannerClient`` built from the current request's API key.
+def resolve_api_key(ctx) -> str:
+    """The normalised API key for the current request.
 
     ``ctx`` is the MCP ``Context`` injected into a tool. Its ``headers`` are
     populated by the HTTP transports and are ``None`` under stdio, where the key
     registered by :func:`set_stdio_api_key` is used instead.
 
-    The client and its session are per-call, but the underlying connections are
+    Raises:
+        MissingAPIKeyError: if the request carries no usable key.
+    """
+    headers = getattr(ctx, "headers", None)
+    if headers is None and _stdio_api_key is not None:
+        return _stdio_api_key
+    return api_key_from_headers(headers)
+
+
+@contextmanager
+def client_for(ctx) -> Iterator[TripPlannerClient]:
+    """Yield a ``TripPlannerClient`` built from the current request's API key.
+
+    The key comes from :func:`resolve_api_key`. The client and its session are per-call, but the underlying connections are
     pooled process-wide. The split matters: ``TripPlannerClient`` writes the
     API key into ``session.headers``, so sharing one session between callers
     would let a second caller's key overwrite a first caller's mid-flight.
     Sharing only the pool keeps credentials strictly per-call while still
     reusing sockets.
     """
-    headers = getattr(ctx, "headers", None)
-    if headers is None and _stdio_api_key is not None:
-        api_key = _stdio_api_key
-    else:
-        api_key = api_key_from_headers(headers)
-    client = TripPlannerClient(api_key=api_key, session=pooled_session())
+    client = TripPlannerClient(api_key=resolve_api_key(ctx), session=pooled_session())
     try:
         yield client
     finally:

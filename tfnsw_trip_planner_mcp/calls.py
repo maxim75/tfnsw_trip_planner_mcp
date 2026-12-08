@@ -15,7 +15,7 @@ from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from tfnsw_trip_planner import APIError, NetworkError, RateLimitError
 
-from .auth import API_KEY_HEADER, MissingAPIKeyError, client_for
+from .auth import MissingAPIKeyError, client_for, resolve_api_key
 
 
 async def run(ctx: Context, work: Any) -> Any:
@@ -28,12 +28,17 @@ async def run(ctx: Context, work: Any) -> Any:
     and pays the client-construction cost once instead of three times.
     """
     try:
+        # Resolved up front so an error message can be scrubbed of the exact key
+        # TfNSW received: the normalised one, whether it came from a header with
+        # an `apikey`/`Bearer` prefix or from TFNSW_API_KEY under stdio.
+        api_key = resolve_api_key(ctx)
+    except MissingAPIKeyError as exc:
+        raise ToolError(str(exc)) from None
+    try:
         with client_for(ctx) as client:
             # The library is synchronous `requests`; a slow TfNSW response must
             # not block the event loop and stall every other in-flight call.
             return await anyio.to_thread.run_sync(functools.partial(work, client))
-    except MissingAPIKeyError as exc:
-        raise ToolError(str(exc)) from None
     except RateLimitError as exc:
         # Before APIError, which it subclasses. The library has already retried
         # with backoff by the time this is raised, so the one thing a model can
@@ -45,12 +50,12 @@ async def run(ctx: Context, work: Any) -> Any:
         )
         raise ToolError(
             "TfNSW rate limit or quota exceeded for this API key, after automatic "
-            f"retries.{wait} Do not retry immediately. ({_redact(ctx, str(exc))})"
+            f"retries.{wait} Do not retry immediately. ({_redact(api_key, str(exc))})"
         ) from None
     except APIError as exc:
-        raise ToolError(f"TfNSW API request failed: {_redact(ctx, str(exc))}") from None
+        raise ToolError(f"TfNSW API request failed: {_redact(api_key, str(exc))}") from None
     except NetworkError as exc:
-        raise ToolError(f"Could not reach the TfNSW API: {_redact(ctx, str(exc))}") from None
+        raise ToolError(f"Could not reach the TfNSW API: {_redact(api_key, str(exc))}") from None
     except ImportError as exc:
         raise ToolError(str(exc)) from None
 
@@ -60,14 +65,10 @@ async def call(ctx: Context, method: str, **kwargs: Any) -> Any:
     return await run(ctx, lambda client: getattr(client, method)(**kwargs))
 
 
-def _redact(ctx: Context, message: str) -> str:
+def _redact(api_key: str, message: str) -> str:
     """Strip the caller's API key out of *message*, defensively.
 
     Upstream is not expected to echo the key back, but an error string reaches
     the model and the client's logs, so it is not the place to find out.
     """
-    headers = getattr(ctx, "headers", None) or {}
-    for name, value in headers.items():
-        if name.lower() == API_KEY_HEADER.lower() and value:
-            message = message.replace(value.strip(), "[redacted]")
-    return message
+    return message.replace(api_key, "[redacted]")

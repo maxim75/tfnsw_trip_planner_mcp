@@ -1,10 +1,11 @@
 """Cross-cutting tests: auth and the mapping of library errors to tool errors."""
 
 import pytest
+from conftest import FakeContext
 from mcp.server.mcpserver.exceptions import ToolError
 from tfnsw_trip_planner import APIError, NetworkError, RateLimitError
 
-from tfnsw_trip_planner_mcp import server
+from tfnsw_trip_planner_mcp import auth, server
 
 
 async def test_a_missing_api_key_becomes_an_actionable_tool_error(client, ctx_without_key):
@@ -93,3 +94,33 @@ async def test_every_tool_call_closes_its_client(ctx, client):
     await server.find_stop(query="Circular Quay", ctx=ctx)
 
     client.close.assert_called_once()
+
+
+@pytest.mark.parametrize("header", ["apikey test-key", "Bearer test-key", "  test-key  "])
+async def test_a_prefixed_header_key_never_appears_in_an_error_message(header, client):
+    # The key TfNSW receives is the normalised one, without the scheme or the
+    # whitespace, so that is the string an upstream error could echo back.
+    client.find_stop.side_effect = APIError("API error 401: bad key test-key", status_code=401)
+
+    with pytest.raises(ToolError) as excinfo:
+        await server.find_stop(query="Circular Quay", ctx=FakeContext({"X-API-Key": header}))
+
+    assert "test-key" not in str(excinfo.value)
+    assert "[redacted]" in str(excinfo.value)
+
+
+async def test_the_stdio_key_never_appears_in_an_error_message(client):
+    # Under stdio there are no headers: the key comes from TFNSW_API_KEY.
+    auth.set_stdio_api_key("stdio-secret")
+    try:
+        client.find_stop.side_effect = NetworkError("refused for key stdio-secret")
+        stdio_ctx = FakeContext()
+        stdio_ctx.headers = None
+
+        with pytest.raises(ToolError) as excinfo:
+            await server.find_stop(query="Circular Quay", ctx=stdio_ctx)
+    finally:
+        auth.set_stdio_api_key(None)
+
+    assert "stdio-secret" not in str(excinfo.value)
+    assert "[redacted]" in str(excinfo.value)
