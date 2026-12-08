@@ -4,7 +4,7 @@ import sys
 
 from mcp.client import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
-from test_server_http import EXPECTED_TOOLS
+from test_contract import EXPECTED_TOOLS
 
 from tfnsw_trip_planner_mcp.auth import API_KEY_ENV
 
