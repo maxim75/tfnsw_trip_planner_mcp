@@ -84,7 +84,11 @@ jobs:
           name: dist
           path: dist/
 
+      # skip-existing: if a later job fails, re-running the release must not
+      # fail here on files PyPI already has.
       - uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          skip-existing: true
 
   mcp-registry:
     name: Publish to MCP Registry
@@ -95,7 +99,9 @@ jobs:
       contents: read
     env:
       # Pinned and signature-checked: do not switch to releases/latest.
-      MCP_PUBLISHER_VERSION: v1.8.25
+      # Before bumping, check the release actually has assets attached:
+      # v1.8.25 was published empty and every download 404'd.
+      MCP_PUBLISHER_VERSION: v1.8.24
     steps:
       - uses: actions/checkout@v7
 
