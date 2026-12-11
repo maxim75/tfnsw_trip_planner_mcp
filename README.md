@@ -8,6 +8,12 @@ LLM clients, built on the
 Ten tools cover stop search, journey planning, live departure boards, service
 alerts, nearby-stop lookup and live vehicle positions.
 
+Published on [PyPI](https://pypi.org/project/tfnsw-trip-planner-mcp/) and in the
+[MCP Registry](https://registry.modelcontextprotocol.io) as
+`io.github.maxim75/tfnsw-trip-planner-mcp`.
+
+<!-- mcp-name: io.github.maxim75/tfnsw-trip-planner-mcp -->
+
 ## Authentication
 
 **The server stores no credentials.** Every caller supplies their own TfNSW Open
@@ -58,13 +64,13 @@ No hosted server needed: an MCP client can spawn the server itself with
 key goes in `TFNSW_API_KEY`.
 
 ```bash
-uvx --from git+https://github.com/maxim75/tfnsw_trip_planner_mcp tfnsw-trip-planner-mcp --transport stdio
+uvx tfnsw-trip-planner-mcp --transport stdio
 ```
 
 Claude Code:
 
 ```bash
-claude mcp add tfnsw --env TFNSW_API_KEY=YOUR_KEY -- uvx --from git+https://github.com/maxim75/tfnsw_trip_planner_mcp tfnsw-trip-planner-mcp --transport stdio
+claude mcp add tfnsw --env TFNSW_API_KEY=YOUR_KEY -- uvx tfnsw-trip-planner-mcp --transport stdio
 ```
 
 Claude Desktop (or any client with a JSON `mcpServers` config):
@@ -74,17 +80,30 @@ Claude Desktop (or any client with a JSON `mcpServers` config):
   "mcpServers": {
     "tfnsw": {
       "command": "uvx",
-      "args": [
-        "--from", "git+https://github.com/maxim75/tfnsw_trip_planner_mcp",
-        "tfnsw-trip-planner-mcp", "--transport", "stdio"
-      ],
+      "args": ["tfnsw-trip-planner-mcp", "--transport", "stdio"],
       "env": { "TFNSW_API_KEY": "YOUR_KEY" }
     }
   }
 }
 ```
 
-From a local checkout, use `--from /path/to/tfnsw_trip_planner_mcp` instead.
+OpenCode (`opencode.json`):
+
+```json
+{
+  "mcp": {
+    "tfnsw": {
+      "type": "local",
+      "command": ["uvx", "tfnsw-trip-planner-mcp", "--transport", "stdio"],
+      "environment": { "TFNSW_API_KEY": "YOUR_KEY" }
+    }
+  }
+}
+```
+
+To run unreleased code from `main`, use
+`uvx --from git+https://github.com/maxim75/tfnsw_trip_planner_mcp tfnsw-trip-planner-mcp`;
+from a local checkout, `--from /path/to/tfnsw_trip_planner_mcp`.
 `MCP_TRANSPORT=stdio` works in place of `--transport stdio`. Without
 `TFNSW_API_KEY` the server still starts and answers `initialize`/`tools/list`,
 but every tool call returns an error naming the variable.
@@ -352,6 +371,30 @@ The live tests run on `main` and on manual dispatch. They **skip themselves**
 unless a `TFNSW_API_KEY` repository secret exists, so CI is green without one —
 add it under *Settings → Secrets and variables → Actions* to enable them. Fork
 pull requests never receive the secret, so they always skip.
+
+## Releasing
+
+One tag publishes to both PyPI and the MCP Registry
+([`release.yml`](.github/workflows/release.yml)):
+
+1. Set the same version in `pyproject.toml`, `tfnsw_trip_planner_mcp/__init__.py`
+   and both `version` fields of `server.json`, and merge it to `main`.
+2. Tag it: `git tag v0.2.0 && git push origin v0.2.0`.
+
+The workflow refuses to publish if any version differs from the tag, or if this
+README lost its `mcp-name:` line (the registry reads it from PyPI to prove the
+package belongs to `io.github.maxim75`).
+
+One-time setup before the first release:
+
+- On PyPI, add a *pending* trusted publisher for project
+  `tfnsw-trip-planner-mcp`: owner `maxim75`, repository
+  `tfnsw_trip_planner_mcp`, workflow `release.yml`, environment `pypi`.
+- In the GitHub repo settings, create an environment named `pypi`
+  (optionally restricted to `v*` tags).
+
+The MCP Registry needs no setup: it trusts the workflow's GitHub OIDC token for
+the `io.github.maxim75/*` namespace.
 
 ## Layout
 
