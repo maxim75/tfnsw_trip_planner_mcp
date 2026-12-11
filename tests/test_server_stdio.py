@@ -6,6 +6,7 @@ from mcp.client import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from test_contract import EXPECTED_TOOLS
 
+from tfnsw_trip_planner_mcp import __version__
 from tfnsw_trip_planner_mcp.auth import API_KEY_ENV
 
 
@@ -23,6 +24,13 @@ async def test_transport_flag_serves_the_handshake_over_stdio():
             await session.initialize()
             tools = await session.list_tools()
     assert {tool.name for tool in tools.tools} == EXPECTED_TOOLS
+
+
+async def test_handshake_reports_the_package_version():
+    async with stdio_client(_server("--transport", "stdio")) as (read, write):
+        async with ClientSession(read, write) as session:
+            init = await session.initialize()
+    assert init.server_info.version == __version__
 
 
 async def test_mcp_transport_env_var_still_selects_stdio():
