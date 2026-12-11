@@ -3,7 +3,7 @@
   "name": "io.github.maxim75/tfnsw-trip-planner-mcp",
   "title": "TfNSW Trip Planner",
   "description": "Sydney & NSW public transport: trip planning, live departures, alerts and vehicle positions.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "websiteUrl": "https://github.com/maxim75/tfnsw_trip_planner_mcp",
   "repository": {
     "url": "https://github.com/maxim75/tfnsw_trip_planner_mcp",
@@ -15,7 +15,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "tfnsw-trip-planner-mcp",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
