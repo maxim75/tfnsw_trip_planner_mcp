@@ -4,8 +4,7 @@ Examples::
 
     tfnsw-trip-planner-mcp                        # HTTP on $HOST:$PORT (default)
     tfnsw-trip-planner-mcp --transport stdio      # stdio, key from $TFNSW_API_KEY
-    uvx --from git+https://github.com/maxim75/tfnsw_trip_planner_mcp \\
-        tfnsw-trip-planner-mcp --transport stdio
+    uvx tfnsw-trip-planner-mcp --transport stdio  # from PyPI
 """
 
 from __future__ import annotations

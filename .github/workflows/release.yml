@@ -1,0 +1,132 @@
+name: Release
+
+# Push a tag like v0.2.0 to publish. The tag, pyproject.toml, __init__.py and
+# both version fields in server.json must all agree, or nothing is published.
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Check, test and build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      # setup-uv publishes no floating major tag (v10 does not exist),
+      # so this must be pinned to an exact release.
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          enable-cache: true
+
+      - name: Versions match the tag
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pyproject=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+          module=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' tfnsw_trip_planner_mcp/__init__.py)
+          server=$(jq -r .version server.json)
+          package=$(jq -r '.packages[0].version' server.json)
+          echo "tag=$tag pyproject=$pyproject module=$module server.json=$server/$package"
+          for v in "$pyproject" "$module" "$server" "$package"; do
+            if [ "$v" != "$tag" ]; then
+              echo "::error::version mismatch: every version must equal the tag ($tag)"
+              exit 1
+            fi
+          done
+
+      - name: README carries the registry ownership marker
+        run: |
+          name=$(jq -r .name server.json)
+          grep -q "mcp-name: $name" README.md || {
+            echo "::error::README.md is missing 'mcp-name: $name' (PyPI ownership check)"
+            exit 1
+          }
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Run tests
+        run: uv run pytest -q -rs
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  pypi:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    # Trusted publishing: no token. Configure the matching publisher on PyPI
+    # (owner maxim75, repo tfnsw_trip_planner_mcp, workflow release.yml,
+    # environment pypi). See README "Releasing".
+    environment:
+      name: pypi
+      url: https://pypi.org/project/tfnsw-trip-planner-mcp/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+
+  mcp-registry:
+    name: Publish to MCP Registry
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # GitHub OIDC login for the io.github.maxim75/* namespace
+      contents: read
+    env:
+      # Pinned and signature-checked: do not switch to releases/latest.
+      MCP_PUBLISHER_VERSION: v1.8.25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Authenticate to MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      # The registry checks the README on PyPI for the mcp-name marker, and a
+      # brand-new release can take a minute to show up in PyPI's JSON API.
+      - name: Publish server to MCP Registry
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if ./mcp-publisher publish; then exit 0; fi
+            echo "publish failed (attempt $attempt), retrying in 30s"
+            sleep 30
+          done
+          exit 1

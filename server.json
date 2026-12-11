@@ -1,0 +1,41 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.maxim75/tfnsw-trip-planner-mcp",
+  "title": "TfNSW Trip Planner",
+  "description": "Sydney & NSW public transport: trip planning, live departures, alerts and vehicle positions.",
+  "version": "0.1.0",
+  "websiteUrl": "https://github.com/maxim75/tfnsw_trip_planner_mcp",
+  "repository": {
+    "url": "https://github.com/maxim75/tfnsw_trip_planner_mcp",
+    "source": "github",
+    "id": "1350390644"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "tfnsw-trip-planner-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "named",
+          "name": "--transport",
+          "value": "stdio",
+          "description": "Run over stdio for a single local client."
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "TFNSW_API_KEY",
+          "description": "Your Transport for NSW Open Data API key (free at https://opendata.transport.nsw.gov.au).",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
