@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import MCPServer
 
+from . import __version__
 from .args import parse_when
 from .auth import API_KEY_ENV, API_KEY_HEADER
 from .tools import TOOLS
@@ -63,6 +64,7 @@ All times are Australia/Sydney local time.
 mcp = MCPServer(
     "tfnsw-trip-planner",
     title="Transport for NSW Trip Planner",
+    version=__version__,
     instructions=INSTRUCTIONS,
     website_url="https://opendata.transport.nsw.gov.au",
 )
